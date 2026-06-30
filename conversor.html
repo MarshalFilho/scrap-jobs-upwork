@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upwork Job Parser & Categorizer</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS (para gerar Excel real .xlsx no navegador) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --primary: #108a00;
+            --primary-glow: rgba(16, 138, 0, 0.4);
+            --text-color: #e2e8f0;
+            --text-muted: #94a3b8;
+            --neon-blue: #00e5ff;
+            --neon-purple: #bd00ff;
+            --glass-blur: 16px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(16, 138, 0, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(0, 229, 255, 0.1) 0px, transparent 50%);
+            background-attachment: fixed;
+            font-family: 'Outfit', sans-serif;
+            color: var(--text-color);
+            min-height: 100vh;
+            padding: 2rem;
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 1300px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+            animation: fadeInDown 0.8s ease;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 30%, #a9ff92 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.5px;
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        /* Drag and Drop Zone */
+        .upload-zone {
+            background: var(--card-bg);
+            border: 2px dashed var(--card-border);
+            border-radius: 20px;
+            padding: 3rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            backdrop-filter: blur(var(--glass-blur));
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            margin-bottom: 2.5rem;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--primary);
+            box-shadow: 0 0 25px var(--primary-glow);
+            background: rgba(16, 138, 0, 0.03);
+            transform: translateY(-2px);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            display: inline-block;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        .upload-zone h3 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-zone p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .btn-select {
+            background: var(--primary);
+            color: #white;
+            border: none;
+            padding: 0.75rem 2rem;
+            border-radius: 50px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            box-shadow: 0 4px 15px var(--primary-glow);
+            transition: all 0.3s ease;
+        }
+
+        .btn-select:hover {
+            background: #14a800;
+            box-shadow: 0 6px 20px var(--primary-glow);
+            transform: scale(1.03);
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        /* Dashboard grid */
+        .dashboard {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(var(--glass-blur));
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-4px);
+        }
+
+        .stat-title {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .stat-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .accent-green { color: #52ff46; text-shadow: 0 0 10px rgba(82, 255, 70, 0.3); }
+        .accent-blue { color: var(--neon-blue); text-shadow: 0 0 10px rgba(0, 229, 255, 0.3); }
+        .accent-purple { color: var(--neon-purple); text-shadow: 0 0 10px rgba(189, 0, 255, 0.3); }
+
+        /* Controls / Actions */
+        .actions-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-color);
+            padding: 0.75rem 1.5rem;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-action:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .btn-action.btn-excel {
+            background: var(--primary);
+            border-color: transparent;
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        .btn-action.btn-excel:hover {
+            background: #14a800;
+            box-shadow: 0 6px 20px var(--primary-glow);
+        }
+
+        /* Tabs and Jobs View */
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--card-border);
+            padding: 0.4rem;
+            border-radius: 12px;
+            overflow-x: auto;
+            white-space: nowrap;
+            margin-bottom: 1.5rem;
+        }
+
+        .tab {
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .tab:hover {
+            color: var(--text-color);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .tab.active {
+            color: #white;
+            background: var(--primary);
+            box-shadow: 0 4px 12px var(--primary-glow);
+        }
+
+        /* Job Cards */
+        .jobs-list {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+
+        .job-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            backdrop-filter: blur(var(--glass-blur));
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .job-card:hover {
+            border-color: rgba(16, 138, 0, 0.4);
+            box-shadow: 0 8px 30px rgba(16, 138, 0, 0.1);
+            transform: translateX(4px);
+        }
+
+        .job-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--primary);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .job-card:hover::before {
+            opacity: 1;
+        }
+
+        .job-card.scraping::before { background: var(--neon-blue); }
+        .job-card.powerbi::before { background: var(--neon-purple); }
+
+        .job-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .job-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #fff;
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+
+        .job-title:hover {
+            color: #52ff46;
+            text-decoration: underline;
+        }
+
+        .job-badge {
+            background: rgba(16, 138, 0, 0.15);
+            color: #76ff6b;
+            border: 1px solid rgba(16, 138, 0, 0.3);
+            padding: 0.25rem 0.75rem;
+            border-radius: 50px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .job-badge.scraping-badge {
+            background: rgba(0, 229, 255, 0.15);
+            color: var(--neon-blue);
+            border-color: rgba(0, 229, 255, 0.3);
+        }
+
+        .job-badge.powerbi-badge {
+            background: rgba(189, 0, 255, 0.15);
+            color: #e57eff;
+            border-color: rgba(189, 0, 255, 0.3);
+        }
+
+        .job-meta-line {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 0.75rem;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .meta-item strong {
+            color: var(--text-color);
+        }
+
+        .verified-badge {
+            color: #52ff46;
+            font-weight: 600;
+        }
+
+        .job-desc {
+            font-size: 0.95rem;
+            color: #cbd5e1;
+            margin-bottom: 1.25rem;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .skills-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .skill-tag {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: #94a3b8;
+            padding: 0.2rem 0.6rem;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        /* Animations */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        @keyframes fadeInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* No Jobs State */
+        .no-jobs {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            body { padding: 1rem; }
+            h1 { font-size: 2rem; }
+            .actions-panel {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .action-buttons {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Upwork Job Parser & Categorizer</h1>
+        <p>Converta o arquivo HTML do Upwork em planilhas Excel estruturadas e arquivos JSON</p>
+    </header>
+
+    <!-- Upload Area -->
+    <div class="upload-zone" id="drop-zone">
+        <span class="upload-icon">📄</span>
+        <h3>Arraste e solte o seu arquivo HTML aqui</h3>
+        <p>Ou clique no botão abaixo para selecionar o arquivo <strong>primeira pagina.html</strong></p>
+        <button class="btn-select" onclick="document.getElementById('file-input').click()">Selecionar Arquivo</button>
+        <input type="file" id="file-input" accept=".html,.txt" multiple>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="dashboard" id="dashboard">
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-title" id="title-total">Total de Vagas</div>
+                <div class="stat-value" id="stat-total">0</div>
+                <div class="stat-desc" id="desc-total">Vagas na visualização atual</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Fixo Mínimo</div>
+                <div class="stat-value accent-blue" id="stat-fixed-min">$0.00</div>
+                <div class="stat-desc">Menor orçamento fixo</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Fixo Máximo</div>
+                <div class="stat-value accent-purple" id="stat-fixed-max">$0.00</div>
+                <div class="stat-desc">Maior orçamento fixo</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Média Fixo</div>
+                <div class="stat-value accent-green" id="stat-fixed-avg">$0.00</div>
+                <div class="stat-desc">Orçamento fixo médio</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Taxa Horária Média</div>
+                <div class="stat-value accent-green" id="stat-hourly-avg">$0.00/hr</div>
+                <div class="stat-desc">Média de taxa horária</div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="actions-panel">
+            <div class="tabs" id="category-tabs">
+                <button class="tab active" data-cat="all">Todas as Vagas (<span id="count-all">0</span>)</button>
+                <button class="tab" data-cat="Python">Python (<span id="count-python">0</span>)</button>
+                <button class="tab" data-cat="Data Entry">Data Entry (<span id="count-data-entry">0</span>)</button>
+                <button class="tab" data-cat="Data Scraping">Data Scraping (<span id="count-data-scraping">0</span>)</button>
+                <button class="tab" data-cat="Machine Learning">Machine Learning (<span id="count-machine-learning">0</span>)</button>
+                <button class="tab" data-cat="Data Analysis">Data Analysis (<span id="count-data-analysis">0</span>)</button>
+                <button class="tab" data-cat="Artificial Intelligence">Artificial Intelligence (<span id="count-artificial-intelligence">0</span>)</button>
+                <button class="tab" data-cat="Lead Generation">Lead Generation (<span id="count-lead-generation">0</span>)</button>
+                <button class="tab" data-cat="SQL">SQL (<span id="count-sql">0</span>)</button>
+                <button class="tab" data-cat="Automation">Automation (<span id="count-automation">0</span>)</button>
+                <button class="tab" data-cat="API Integration">API Integration (<span id="count-api-integration">0</span>)</button>
+                <button class="tab" data-cat="Microsoft Excel">Microsoft Excel (<span id="count-microsoft-excel">0</span>)</button>
+                <button class="tab" data-cat="Data Extraction">Data Extraction (<span id="count-data-extraction">0</span>)</button>
+                <button class="tab" data-cat="Data Mining">Data Mining (<span id="count-data-mining">0</span>)</button>
+                <button class="tab" data-cat="Web Development">Web Development (<span id="count-web-development">0</span>)</button>
+                <button class="tab" data-cat="Project Management">Project Management (<span id="count-project-management">0</span>)</button>
+                <button class="tab" data-cat="Outros">Outros (<span id="count-outros">0</span>)</button>
+            </div>
+            <div class="action-buttons">
+                <button class="btn-action" onclick="downloadJSON()">📥 Baixar JSON</button>
+                <button class="btn-action btn-excel" onclick="downloadExcel()">📊 Exportar Excel (.xlsx)</button>
+            </div>
+        </div>
+
+        <!-- Job Cards List -->
+        <div class="jobs-list" id="jobs-container"></div>
+    </div>
+</div>
+
+<script>
+    // State management
+    let jobsList = [];
+    let activeCategory = 'all';
+
+    // Categories definition
+    const CATEGORIES = {
+        PYTHON: "Python",
+        DATA_ENTRY: "Data Entry",
+        DATA_SCRAPING: "Data Scraping",
+        MACHINE_LEARNING: "Machine Learning",
+        DATA_ANALYSIS: "Data Analysis",
+        ARTIFICIAL_INTELLIGENCE: "Artificial Intelligence",
+        LEAD_GENERATION: "Lead Generation",
+        SQL: "SQL",
+        AUTOMATION: "Automation",
+        API_INTEGRATION: "API Integration",
+        MICROSOFT_EXCEL: "Microsoft Excel",
+        DATA_EXTRACTION: "Data Extraction",
+        DATA_MINING: "Data Mining",
+        WEB_DEVELOPMENT: "Web Development",
+        PROJECT_MANAGEMENT: "Project Management",
+        OUTROS: "Outros"
+    };
+
+    // DOM Elements
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const dashboard = document.getElementById('dashboard');
+    const jobsContainer = document.getElementById('jobs-container');
+
+    // Setup drag and drop
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) handleFiles(e.dataTransfer.files);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) handleFiles(e.target.files);
+    });
+
+    function handleFiles(files) {
+        jobsList = [];
+        const seenLinks = new Set();
+        let filesProcessed = 0;
+        const totalFiles = files.length;
+
+        for (let i = 0; i < totalFiles; i++) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const parsedJobs = parseHTML(e.target.result);
+                parsedJobs.forEach(job => {
+                    if (!seenLinks.has(job.link)) {
+                        seenLinks.add(job.link);
+                        jobsList.push(job);
+                    }
+                });
+                filesProcessed++;
+                if (filesProcessed === totalFiles) {
+                    if (jobsList.length > 0) {
+                        renderDashboard();
+                    } else {
+                        alert("Nenhuma vaga identificada nos arquivos HTML selecionados!");
+                    }
+                }
+            };
+            reader.readAsText(files[i], 'UTF-8');
+        }
+    }
+
+    // Function to parse the HTML string and return extracted jobs list
+    function parseHTML(htmlText) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlText, 'text/html');
+        
+        // Find all articles that have job cards
+        // Upwork uses class 'job-tile' and attributes like 'data-ev-job-uid'
+        const articles = doc.querySelectorAll('article.job-tile, article[data-ev-job-uid]');
+        const extractedJobs = [];
+
+        articles.forEach(article => {
+            // 1. Title & Link
+            const titleLinkEl = article.querySelector('[data-test="job-tile-title-link"]');
+            if (!titleLinkEl) return;
+            
+            const title = titleLinkEl.textContent.trim().replace(/\s+/g, ' ');
+            let link = titleLinkEl.getAttribute('href') || '';
+            if (link.startsWith('/')) {
+                link = 'https://www.upwork.com' + link;
+            }
+
+            // 2. Published Date
+            const pubDateEl = article.querySelector('[data-test="job-pubilshed-date"]');
+            let publishedDate = '';
+            if (pubDateEl) {
+                publishedDate = pubDateEl.textContent.trim().replace(/\s+/g, ' ');
+                if (publishedDate.includes('•')) {
+                    publishedDate = publishedDate.split('•')[0].trim();
+                } else if (publishedDate.includes('Proposals:')) {
+                    publishedDate = publishedDate.split('Proposals:')[0].trim();
+                }
+            }
+
+            // 3. Proposals
+            const proposalsEl = article.querySelector('[data-test="proposals-tier"]');
+            let proposals = '';
+            if (proposalsEl) {
+                proposals = proposalsEl.textContent.trim().replace(/\s+/g, ' ');
+            } else if (pubDateEl && pubDateEl.textContent.includes('Proposals:')) {
+                const parts = pubDateEl.textContent.split('Proposals:');
+                if (parts.length > 1) {
+                    proposals = parts[1].trim();
+                }
+            }
+
+            // 4. Job Type & Budget Min/Max
+            const jobTypeEl = article.querySelector('[data-test="job-type-label"]');
+            let jobType = 'Unknown';
+            let budgetMin = null;
+            let budgetMax = null;
+
+            if (jobTypeEl) {
+                const text = jobTypeEl.textContent.trim();
+                if (text.includes('Hourly')) {
+                    jobType = 'Hourly';
+                    // Match hourly budgets, e.g. "Hourly: $30.00 - $60.00"
+                    const prices = text.match(/\$([0-9,.]+)/g);
+                    if (prices && prices.length >= 2) {
+                        budgetMin = parseFloat(prices[0].replace('$', '').replace(/,/g, ''));
+                        budgetMax = parseFloat(prices[1].replace('$', '').replace(/,/g, ''));
+                    } else if (prices && prices.length === 1) {
+                        budgetMin = parseFloat(prices[0].replace('$', '').replace(/,/g, ''));
+                        budgetMax = budgetMin;
+                    }
+                } else if (text.includes('Fixed')) {
+                    jobType = 'Fixed-price';
+                    const fixedEl = article.querySelector('[data-test="is-fixed-price"]');
+                    if (fixedEl) {
+                        const prices = fixedEl.textContent.match(/\$([0-9,.]+)/g);
+                        if (prices && prices.length > 0) {
+                            budgetMin = parseFloat(prices[0].replace('$', '').replace(/,/g, ''));
+                            budgetMax = budgetMin;
+                        }
+                    }
+                }
+            }
+
+            // 5. Experience Level
+            const expEl = article.querySelector('[data-test="experience-level"]');
+            const experienceLevel = expEl ? expEl.textContent.trim() : '';
+
+            // 6. Description
+            const descEl = article.querySelector('.air3-line-clamp p, .air3-line-clamp, [id^="air3-line-clamp"]');
+            const description = descEl ? descEl.textContent.trim().replace(/\s+/g, ' ') : '';
+
+            // 7. Client Stats
+            const locEl = article.querySelector('[data-test="location"]');
+            let clientLocation = locEl ? locEl.textContent.trim() : '';
+            if (clientLocation.startsWith('Location')) {
+                clientLocation = clientLocation.replace('Location', '').trim();
+            }
+
+            const spentEl = article.querySelector('[data-test="total-spent"]');
+            let clientSpent = spentEl ? spentEl.textContent.trim() : '';
+            if (clientSpent.endsWith('spent')) {
+                clientSpent = clientSpent.replace('spent', '').trim();
+            }
+
+            // Rating
+            let clientRating = null;
+            const ratingEl = article.querySelector('[data-test="feedback-rating"]');
+            if (ratingEl) {
+                // Try sr-only
+                const srText = ratingEl.querySelector('.sr-only');
+                if (srText) {
+                    const match = srText.textContent.match(/([0-9.]+)\s*out of/);
+                    if (match) clientRating = parseFloat(match[1]);
+                }
+                
+                // Fallback tooltip inside parent
+                if (clientRating === null) {
+                    const parent = ratingEl.closest('span[theme="air-3-0"]');
+                    if (parent) {
+                        const tooltip = parent.querySelector('[data-test="popper"]');
+                        if (tooltip) {
+                            const match = tooltip.textContent.match(/([0-9.]+)\s*Stars?/);
+                            if (match) clientRating = parseFloat(match[1]);
+                        }
+                    }
+                }
+            }
+
+            const verifiedEl = article.querySelector('[data-test="payment-verified"]');
+            const clientPaymentVerified = !!verifiedEl;
+
+            // 8. Skills Tokens
+            const tokenEls = article.querySelectorAll('[data-test="token"]');
+            const skills = Array.from(tokenEls).map(el => el.textContent.trim());
+
+            // 9. Categorize
+            const category = categorize(title, description, skills);
+
+            extractedJobs.push({
+                title,
+                link,
+                publishedDate,
+                proposals,
+                jobType,
+                budgetMin,
+                budgetMax,
+                budgetAvg: (budgetMin !== null && budgetMax !== null) ? ((budgetMin + budgetMax) / 2) : null,
+                experienceLevel,
+                description,
+                clientLocation,
+                clientSpent,
+                clientRating,
+                clientPaymentVerified,
+                skills,
+                category
+            });
+        });
+
+        return extractedJobs;
+    }
+
+    // Categorization logic
+    function categorize(title, description, skills) {
+        const titleLower = title.toLowerCase();
+        const descLower = description.toLowerCase();
+        const skillsLower = skills.map(s => s.toLowerCase());
+
+        function hasTerms(terms) {
+            return terms.some(k => titleLower.includes(k) || descLower.includes(k)) || 
+                   skillsLower.some(s => terms.some(k => s.includes(k)));
+        }
+
+        // 1. Machine Learning
+        if (hasTerms(["machine learning", "deep learning", "neural network", "computer vision", "nlp"])) {
+            return CATEGORIES.MACHINE_LEARNING;
+        }
+
+        // 2. Artificial Intelligence
+        if (hasTerms(["artificial intelligence", " ai ", "ai tool", "llm", "gpt", "openai", "claude", "langchain", "copilot", "gemini"])) {
+            return CATEGORIES.ARTIFICIAL_INTELLIGENCE;
+        }
+        if (skillsLower.includes("ai") || titleLower.startsWith("ai ") || titleLower.endsWith(" ai")) {
+            return CATEGORIES.ARTIFICIAL_INTELLIGENCE;
+        }
+
+        // 3. Data Scraping
+        if (hasTerms(["scraping", "scraper", "scrapy", "beautifulsoup", "selenium", "playwright", "puppeteer"])) {
+            return CATEGORIES.DATA_SCRAPING;
+        }
+
+        // 4. Data Extraction
+        if (hasTerms(["extraction", "extract", "extractor"])) {
+            return CATEGORIES.DATA_EXTRACTION;
+        }
+
+        // 5. Data Mining
+        if (hasTerms(["mining", "data mining"])) {
+            return CATEGORIES.DATA_MINING;
+        }
+
+        // 6. Data Analysis
+        if (hasTerms(["data analysis", "analytics", "analyst", "power bi", "powerbi", "tableau", "looker", "dashboard", "dax"])) {
+            return CATEGORIES.DATA_ANALYSIS;
+        }
+
+        // 7. Python
+        if (hasTerms(["python", "pandas", "numpy", "django", "flask", "fastapi"])) {
+            return CATEGORIES.PYTHON;
+        }
+
+        // 8. Lead Generation
+        if (hasTerms(["lead generation", "leads", "lead list", "email list", "list building", "prospect research", "outreach"])) {
+            return CATEGORIES.LEAD_GENERATION;
+        }
+
+        // 9. Data Entry
+        if (hasTerms(["data entry", "transcription", "typing", "copy paste", "copy-paste", "virtual assistant", "administrative support"])) {
+            return CATEGORIES.DATA_ENTRY;
+        }
+
+        // 10. SQL
+        if (hasTerms(["sql", "database", "postgresql", "mysql", "mongodb", "oracle db"])) {
+            return CATEGORIES.SQL;
+        }
+
+        // 11. Automation
+        if (hasTerms(["automation", "automate", "zapier", "make.com", "n8n", "workflow"])) {
+            return CATEGORIES.AUTOMATION;
+        }
+
+        // 12. API Integration
+        if (hasTerms(["api", "apis", "webhook", "rest api"])) {
+            return CATEGORIES.API_INTEGRATION;
+        }
+
+        // 13. Microsoft Excel
+        if (hasTerms(["excel", "spreadsheet", "google sheets", "vba", "macro"])) {
+            return CATEGORIES.MICROSOFT_EXCEL;
+        }
+
+        // 14. Web Development
+        if (hasTerms(["web development", "web developer", "frontend", "backend", "html", "css", "javascript", "react", "node"])) {
+            return CATEGORIES.WEB_DEVELOPMENT;
+        }
+
+        // 15. Project Management
+        if (hasTerms(["project manager", "project management", "scrum", "agile", "pmp"])) {
+            return CATEGORIES.PROJECT_MANAGEMENT;
+        }
+
+        return CATEGORIES.OUTROS;
+    }
+
+    // Render Dashboard Stats and List
+    function renderDashboard() {
+        dashboard.style.display = 'block';
+        dashboard.style.opacity = '1';
+        dropZone.style.display = 'none';
+
+        // Update count of all
+        document.getElementById('count-all').textContent = jobsList.length;
+
+        // Loop through all keys of CATEGORIES and update their counts
+        Object.keys(CATEGORIES).forEach(key => {
+            const catVal = CATEGORIES[key];
+            const count = jobsList.filter(j => j.category === catVal).length;
+            
+            // Map key to DOM element ID
+            // For example: "PYTHON" -> "count-python", "DATA_ENTRY" -> "count-data-entry"
+            const elementId = 'count-' + key.toLowerCase().replace(/_/g, '-');
+            const el = document.getElementById(elementId);
+            if (el) el.textContent = count;
+        });
+
+        // Render specific active tab
+        filterCategory(activeCategory);
+    }
+
+    // Tab switcher click handlers
+    document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            activeCategory = tab.getAttribute('data-cat');
+            filterCategory(activeCategory);
+        });
+    });
+
+    function filterCategory(cat) {
+        const filtered = cat === 'all' ? jobsList : jobsList.filter(j => j.category === cat);
+        renderJobs(filtered);
+        updateCategoryStats(cat, filtered);
+    }
+
+    function updateCategoryStats(cat, filtered) {
+        // Update Title of Total Card
+        const catName = cat === 'all' ? 'Todas as Vagas' : cat;
+        document.getElementById('title-total').textContent = `Vagas: ${catName}`;
+        document.getElementById('stat-total').textContent = filtered.length;
+
+        // Filter budgets
+        const fixedBudgets = filtered.filter(j => j.jobType === 'Fixed-price' && j.budgetMin !== null).map(j => j.budgetMin);
+        const hourlyRates = filtered.filter(j => j.jobType === 'Hourly' && j.budgetAvg !== null).map(j => j.budgetAvg);
+
+        // Fixed stats
+        if (fixedBudgets.length > 0) {
+            const minFixed = Math.min(...fixedBudgets);
+            const maxFixed = Math.max(...fixedBudgets);
+            const avgFixed = fixedBudgets.reduce((a, b) => a + b, 0) / fixedBudgets.length;
+
+            document.getElementById('stat-fixed-min').textContent = `$${minFixed.toFixed(2)}`;
+            document.getElementById('stat-fixed-max').textContent = `$${maxFixed.toFixed(2)}`;
+            document.getElementById('stat-fixed-avg').textContent = `$${avgFixed.toFixed(2)}`;
+        } else {
+            document.getElementById('stat-fixed-min').textContent = 'N/A';
+            document.getElementById('stat-fixed-max').textContent = 'N/A';
+            document.getElementById('stat-fixed-avg').textContent = 'N/A';
+        }
+
+        // Hourly stats
+        if (hourlyRates.length > 0) {
+            const avgHourly = hourlyRates.reduce((a, b) => a + b, 0) / hourlyRates.length;
+            document.getElementById('stat-hourly-avg').textContent = `$${avgHourly.toFixed(2)}/hr`;
+        } else {
+            document.getElementById('stat-hourly-avg').textContent = 'N/A';
+        }
+    }
+
+    function renderJobs(jobs) {
+        jobsContainer.innerHTML = '';
+        
+        if (jobs.length === 0) {
+            jobsContainer.innerHTML = `<div class="no-jobs">Nenhuma vaga nesta categoria.</div>`;
+            return;
+        }
+
+        jobs.forEach(job => {
+            const isScraping = job.category === CATEGORIES.SCRAPING;
+            const isPowerBi = job.category === CATEGORIES.POWER_BI;
+            const categoryClass = isScraping ? 'scraping' : (isPowerBi ? 'powerbi' : '');
+            const badgeClass = isScraping ? 'scraping-badge' : (isPowerBi ? 'powerbi-badge' : '');
+
+            // Format budget text
+            let budgetText = '';
+            if (job.jobType === 'Hourly') {
+                budgetText = `Hourly: $${job.budgetMin !== null ? job.budgetMin.toFixed(2) : '?'}`;
+                if (job.budgetMax !== null && job.budgetMax !== job.budgetMin) {
+                    budgetText += ` - $${job.budgetMax.toFixed(2)}`;
+                }
+            } else if (job.jobType === 'Fixed-price') {
+                budgetText = `Est. Budget: $${job.budgetMin !== null ? job.budgetMin.toFixed(2) : '?'}`;
+            } else {
+                budgetText = 'Orçamento não especificado';
+            }
+
+            const card = document.createElement('div');
+            card.className = `job-card ${categoryClass}`;
+            card.innerHTML = `
+                <div class="job-card-header">
+                    <a href="${job.link}" target="_blank" class="job-title">${job.title}</a>
+                    <span class="job-badge ${badgeClass}">${job.category}</span>
+                </div>
+                <div class="job-meta-line">
+                    <div class="meta-item">⏱️ ${job.publishedDate || 'Data recente'}</div>
+                    <div class="meta-item">💵 <strong>${budgetText}</strong></div>
+                    <div class="meta-item">🏆 <strong>${job.experienceLevel || 'Sem nível especificado'}</strong></div>
+                    ${job.clientLocation ? `<div class="meta-item">📍 ${job.clientLocation}</div>` : ''}
+                    ${job.clientSpent ? `<div class="meta-item">💳 ${job.clientSpent} spent</div>` : ''}
+                    ${job.clientRating ? `<div class="meta-item">⭐ ${job.clientRating.toFixed(1)}</div>` : ''}
+                    ${job.clientPaymentVerified ? `<div class="meta-item verified-badge">✓ Pago Verificado</div>` : ''}
+                    ${job.proposals ? `<div class="meta-item">📩 ${job.proposals}</div>` : ''}
+                </div>
+                <p class="job-desc">${job.description || 'Sem descrição fornecida.'}</p>
+                <div class="skills-container">
+                    ${job.skills.map(s => `<span class="skill-tag">${s}</span>`).join('')}
+                </div>
+            `;
+            jobsContainer.appendChild(card);
+        });
+    }
+
+    // Download JSON
+    function downloadJSON() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(jobsList, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", "vagas_upwork.json");
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+    }
+
+    // Download Excel using SheetJS
+    function downloadExcel() {
+        if (jobsList.length === 0) return;
+
+        // Create workbook
+        const wb = XLSX.utils.book_new();
+
+        // 1. Create Overview/Summary Sheet with stats by category
+        const summaryData = [
+            ["Categoria", "Total Vagas", "Fixo Mín ($)", "Fixo Máx ($)", "Fixo Média ($)", "Hora Mín ($/hr)", "Hora Máx ($/hr)", "Hora Média ($/hr)"]
+        ];
+
+        const sortedCategories = ["Python", "Data Entry", "Data Scraping", "Machine Learning", "Data Analysis", "Artificial Intelligence", "Lead Generation", "SQL", "Automation", "API Integration", "Microsoft Excel", "Data Extraction", "Data Mining", "Web Development", "Project Management", "Outros"];
+
+        sortedCategories.forEach(cat => {
+            const catJobs = jobsList.filter(j => j.category === cat);
+            const fixedBudgets = catJobs.filter(j => j.jobType === 'Fixed-price' && j.budgetMin !== null).map(j => j.budgetMin);
+            const hourlyMins = catJobs.filter(j => j.jobType === 'Hourly' && j.budgetMin !== null).map(j => j.budgetMin);
+            const hourlyMaxs = catJobs.filter(j => j.jobType === 'Hourly' && j.budgetMax !== null).map(j => j.budgetMax);
+            const hourlyAvgs = catJobs.filter(j => j.jobType === 'Hourly' && j.budgetAvg !== null).map(j => j.budgetAvg);
+
+            const minFixed = fixedBudgets.length > 0 ? Math.min(...fixedBudgets) : null;
+            const maxFixed = fixedBudgets.length > 0 ? Math.max(...fixedBudgets) : null;
+            const avgFixed = fixedBudgets.length > 0 ? (fixedBudgets.reduce((a, b) => a + b, 0) / fixedBudgets.length) : null;
+
+            const minHourly = hourlyMins.length > 0 ? (hourlyMins.reduce((a, b) => a + b, 0) / hourlyMins.length) : null;
+            const maxHourly = hourlyMaxs.length > 0 ? (hourlyMaxs.reduce((a, b) => a + b, 0) / hourlyMaxs.length) : null;
+            const avgHourly = hourlyAvgs.length > 0 ? (hourlyAvgs.reduce((a, b) => a + b, 0) / hourlyAvgs.length) : null;
+
+            summaryData.push([
+                cat,
+                catJobs.length,
+                minFixed !== null ? `$${minFixed.toFixed(2)}` : "N/A",
+                maxFixed !== null ? `$${maxFixed.toFixed(2)}` : "N/A",
+                avgFixed !== null ? `$${avgFixed.toFixed(2)}` : "N/A",
+                minHourly !== null ? `$${minHourly.toFixed(2)}/hr` : "N/A",
+                maxHourly !== null ? `$${maxHourly.toFixed(2)}/hr` : "N/A",
+                avgHourly !== null ? `$${avgHourly.toFixed(2)}/hr` : "N/A"
+            ]);
+        });
+
+        // Global row
+        const fixedGlobal = jobsList.filter(j => j.jobType === 'Fixed-price' && j.budgetMin !== null).map(j => j.budgetMin);
+        const hourlyMinsGlobal = jobsList.filter(j => j.jobType === 'Hourly' && j.budgetMin !== null).map(j => j.budgetMin);
+        const hourlyMaxsGlobal = jobsList.filter(j => j.jobType === 'Hourly' && j.budgetMax !== null).map(j => j.budgetMax);
+        const hourlyAvgsGlobal = jobsList.filter(j => j.jobType === 'Hourly' && j.budgetAvg !== null).map(j => j.budgetAvg);
+
+        const minFixedG = fixedGlobal.length > 0 ? Math.min(...fixedGlobal) : null;
+        const maxFixedG = fixedGlobal.length > 0 ? Math.max(...fixedGlobal) : null;
+        const avgFixedG = fixedGlobal.length > 0 ? (fixedGlobal.reduce((a, b) => a + b, 0) / fixedGlobal.length) : null;
+
+        const minHourlyG = hourlyMinsGlobal.length > 0 ? (hourlyMinsGlobal.reduce((a, b) => a + b, 0) / hourlyMinsGlobal.length) : null;
+        const maxHourlyG = hourlyMaxsGlobal.length > 0 ? (hourlyMaxsGlobal.reduce((a, b) => a + b, 0) / hourlyMaxsGlobal.length) : null;
+        const avgHourlyG = hourlyAvgsGlobal.length > 0 ? (hourlyAvgsGlobal.reduce((a, b) => a + b, 0) / hourlyAvgsGlobal.length) : null;
+
+        summaryData.push([
+            "TOTAL GLOBAL (TODAS)",
+            jobsList.length,
+            minFixedG !== null ? `$${minFixedG.toFixed(2)}` : "N/A",
+            maxFixedG !== null ? `$${maxFixedG.toFixed(2)}` : "N/A",
+            avgFixedG !== null ? `$${avgFixedG.toFixed(2)}` : "N/A",
+            minHourlyG !== null ? `$${minHourlyG.toFixed(2)}/hr` : "N/A",
+            maxHourlyG !== null ? `$${maxHourlyG.toFixed(2)}/hr` : "N/A",
+            avgHourlyG !== null ? `$${avgHourlyG.toFixed(2)}/hr` : "N/A"
+        ]);
+        
+        const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+        XLSX.utils.book_append_sheet(wb, wsSummary, "Resumo Geral");
+
+        // Helper to convert jobs to worksheet format
+        function getSheetDataForJobs(jobs) {
+            return jobs.map(j => ({
+                "Título": j.title,
+                "Categoria": j.category,
+                "Tipo": j.jobType,
+                "Orçamento Mínimo": j.budgetMin,
+                "Orçamento Máximo": j.budgetMax,
+                "Orçamento Médio / Único": j.budgetAvg,
+                "Nível de Exp.": j.experienceLevel,
+                "Data Publicação": j.publishedDate,
+                "País do Cliente": j.clientLocation,
+                "Gasto do Cliente": j.clientSpent,
+                "Nota Cliente": j.clientRating,
+                "Pagamento Verificado": j.clientPaymentVerified ? "Sim" : "Não",
+                "Propostas": j.proposals,
+                "Habilidades": j.skills.join(', '),
+                "Link da Vaga": j.link,
+                "Descrição": j.description
+            }));
+        }
+
+        // 2. All Jobs sheet
+        const wsAll = XLSX.utils.json_to_sheet(getSheetDataForJobs(jobsList));
+        XLSX.utils.book_append_sheet(wb, wsAll, "Todas Vagas");
+
+        // 3. Category sheets
+        Object.values(CATEGORIES).forEach(cat => {
+            const catJobs = jobsList.filter(j => j.category === cat);
+            if (catJobs.length > 0) {
+                const wsCat = XLSX.utils.json_to_sheet(getSheetDataForJobs(catJobs));
+                // Excel sheet name limit is 31 chars
+                const sheetName = cat.substring(0, 30);
+                XLSX.utils.book_append_sheet(wb, wsCat, sheetName);
+            }
+        });
+
+        // Write file
+        XLSX.writeFile(wb, "vagas_upwork_categorizadas.xlsx");
+    }
+</script>
+
+</body>
+</html>
